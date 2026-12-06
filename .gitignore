@@ -5,3 +5,7 @@ granja
 granja.log
 granja.pid
 granja.db
+
+# Local agent state and task-loop artifacts
+.pi/
+.features/
