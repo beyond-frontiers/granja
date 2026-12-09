@@ -6,6 +6,8 @@ Granja es un sistema de orquestación que automatiza el ciclo completo de desarr
 
 **Approach:** Arquitectura de tres capas — Go backend (API + orchestrator), Next.js frontend (Kanban dashboard), y Docker para workers aislados. El orchestrator corre como goroutine que pollea por tasks listas y spawnea containers. SQLite como storage por simplicidad.
 
+> **Update 2026-12-06 (TASK-019):** the orchestrator goroutine was removed from the server. The legacy epic pipeline (scheduling, Docker workers, review, merge) is paused until the new factory public API (TASK-015) replaces it; the sections below are kept as the original design. See README → Configuration for the variables that changed.
+
 **Reusing:** Docker SDK para Go, Claude API para parsing de PRDs, Pi agent para ejecución de tasks.
 
 **New:**
@@ -60,6 +62,8 @@ Granja es un sistema de orquestación que automatiza el ciclo completo de desarr
 
 ### Executing Tasks (Orchestrator → Docker → Pi)
 
+> **Removed 2026-12-06 (TASK-019):** the server no longer runs this loop; legacy `todo` tasks stay `todo`. The container limit below (`GRANJA_MAX_WORKERS`) is no longer read. `GRANJA_MAX_AGENTS` (no default) is the new factory-wide cap on concurrent agent invocations, read only by the new dispatcher (TASK-007).
+
 1. **El orchestrator** (goroutine corriendo cada 10s) busca tasks con status `todo` cuyas dependencias estén todas en `done`.
 
 2. **Encuentra Task #3** ("Add API endpoint") con todas las deps completas. Verifica que no exceda el límite de containers (default 3).
@@ -97,6 +101,8 @@ Granja es un sistema de orquestación que automatiza el ciclo completo de desarr
 9. **El siguiente poll** detecta que Task #4 ahora tiene deps completas, y el ciclo continúa.
 
 ### Reviewing and Merging
+
+> **Removed 2026-12-06 (TASK-019):** the server no longer reviews or merges epics; `GRANJA_REVIEW_REPO_PATH` and `GITHUB_TOKEN` are no longer read by the server.
 
 1. **Cuando todos los tasks de un epic están `done`**, el orchestrator mueve el epic a `ready`.
 
@@ -468,6 +474,8 @@ granja/
 └── go.mod
 ```
 
+> **2026-12-06 (TASK-019):** `internal/orchestrator/` was deleted.
+
 ### Service Layer
 
 **EpicService:**
@@ -491,6 +499,8 @@ granja/
 - Uses function calling for structured output
 
 ### Orchestrator
+
+> **Removed 2026-12-06 (TASK-019):** historical design; `internal/orchestrator` no longer exists and the server starts no poller.
 
 ```go
 type Orchestrator struct {

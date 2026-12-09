@@ -2,6 +2,8 @@
 
 AI agent orchestration system that automates the full software development cycle. Submit a PRD + Technical Design, and Granja breaks it into tasks, spins up isolated Docker containers with [Pi coding agents](https://github.com/mariozechner/pi), executes tasks respecting dependencies, reviews completed work, and merges to main.
 
+> **Status (2026-12-06):** the legacy scheduler (polling orchestrator, Docker worker spawning, review and merge flow) was removed from the server (TASK-019). The API still creates projects, epics and tasks, and workers can still call `complete`/`fail`, but nothing schedules, reviews or merges legacy epic tasks: they stay in their stored state until the new factory public API (TASK-015) replaces this pipeline. The flow and architecture below describe that paused pipeline. See [Configuration](#configuration) for the variables that changed.
+
 ## How It Works
 
 ```
@@ -49,7 +51,7 @@ blocked ← (any stage can fail, creates fix tasks or requires intervention)
 - Go 1.21+
 - Docker
 - Node.js 20+ (for Pi agent in workers)
-- GitHub token (for PR/merge flow)
+- GitHub token (for the PR/merge flow, paused since TASK-019; the server no longer reads `GITHUB_TOKEN`)
 
 ### Setup
 
@@ -62,8 +64,7 @@ go build -o server ./cmd/server
 # 2. Build worker Docker image
 cd docker && ./build.sh
 
-# 3. Configure and run
-export GITHUB_TOKEN="ghp_..."  # Required for merge flow
+# 3. Run
 ./server  # Starts on :3000
 ```
 
@@ -134,7 +135,7 @@ curl -X POST http://localhost:3000/api/epics \
 │  │ - Reports completion via callback                   │   │
 │  └─────────────────────────────────────────────────────┘   │
 │                                                             │
-│  Up to GRANJA_MAX_WORKERS (default: 3) concurrent workers  │
+│  GRANJA_MAX_WORKERS cap: removed (see Configuration)       │
 │  Tasks within same epic run sequentially (dependencies)    │
 │  Tasks across different epics can run in parallel          │
 └─────────────────────────────────────────────────────────────┘
@@ -147,12 +148,11 @@ curl -X POST http://localhost:3000/api/epics \
 | `GRANJA_ADDR` | `:3000` | Server listen address |
 | `GRANJA_DB_PATH` | `granja.db` | SQLite database path |
 | `GRANJA_WORKER_IMAGE` | `granja-worker:latest` | Docker image for workers |
-| `GRANJA_MAX_WORKERS` | `3` | Max concurrent workers |
-| `GRANJA_ORCH_POLL` | `10s` | Orchestrator poll interval |
 | `GRANJA_PI_MODEL` | `openai-codex/gpt-5.3` | Model for Pi agents |
 | `GRANJA_PI_THINKING` | `high` | Thinking level (low/medium/high) |
-| `GRANJA_REVIEW_REPO_PATH` | `.` | Path to repo for review diffs |
-| `GITHUB_TOKEN` | — | GitHub token for PR/merge (required) |
+| `GRANJA_MAX_AGENTS` | none | Factory-wide cap on concurrent agent invocations; a positive integer (digits only). Read only by the new factory dispatcher (TASK-007), not by the server yet. Unset or invalid means the dispatcher refuses to dispatch. |
+
+No longer read (removed with the legacy scheduler in TASK-019): `GRANJA_MAX_WORKERS`, `GRANJA_ORCH_POLL`, `GRANJA_REVIEW_REPO_PATH` and `GITHUB_TOKEN`. Setting them has no effect on the server. `GRANJA_MAX_AGENTS` replaces the `GRANJA_MAX_WORKERS` cap as a separate setting: it has no default and limits agent invocations across the whole factory, not legacy Docker workers.
 
 ## API Reference
 
@@ -183,7 +183,6 @@ granja/
 │   │   └── middleware/      # Logging
 │   ├── config/              # Environment config
 │   ├── domain/              # Domain models (Epic, Task, Worker)
-│   ├── orchestrator/        # Task scheduling + reviewer
 │   ├── repository/          # SQLite repositories
 │   └── service/             # Parser, Docker, GitHub services
 ├── docker/

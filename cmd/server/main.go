@@ -13,7 +13,6 @@ import (
 	"granja/internal/api"
 	"granja/internal/api/handler"
 	"granja/internal/config"
-	"granja/internal/orchestrator"
 	"granja/internal/repository"
 	"granja/internal/service"
 )
@@ -51,7 +50,7 @@ func main() {
 		os.Exit(1)
 	}
 	if err := dockerSvc.Ping(ctx); err != nil {
-		logger.Warn("docker is not reachable, orchestrator will retry on tick", "error", err)
+		logger.Warn("docker is not reachable, live container logs will be unavailable", "error", err)
 	}
 
 	router := api.NewRouter(logger, api.Handlers{
@@ -67,21 +66,6 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	reviewer := orchestrator.NewReviewer(cfg.PiModel, cfg.PiThinking, cfg.ReviewRepoPath)
-
-	var githubSvc *service.GitHubService
-	if cfg.GitHubToken != "" {
-		githubSvc = service.NewGitHubService(cfg.GitHubToken)
-		logger.Info("GitHub service initialized")
-	} else {
-		logger.Warn("GITHUB_TOKEN not set, merge flow will be disabled")
-	}
-
-	orch := orchestrator.New(logger, cfg.OrchestratorPoll, cfg.MaxWorkers, "http://localhost"+cfg.Addr, taskRepo, epicRepo, workerRepo, projectRepo, taskSvc, epicSvc, dockerSvc, reviewer, githubSvc)
-	orchCtx, cancelOrch := context.WithCancel(context.Background())
-	defer cancelOrch()
-	go orch.Run(orchCtx)
-
 	go func() {
 		logger.Info("server listening", "addr", cfg.Addr)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -94,7 +78,6 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	<-sigCh
 
-	cancelOrch()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = server.Shutdown(shutdownCtx)
