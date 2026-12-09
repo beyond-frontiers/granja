@@ -112,9 +112,20 @@ const eventEvidenceRecorded implementation.RunEvent = "evidence_recorded"
 // (C17). The commit bumps the run version and writes one transition record that
 // names the evidence; the run's position does not change.
 func (r *RunControlRepository) RecordEvidence(ctx context.Context, runID string, expectedVersion int64, record EvidenceRecord) (*RunControl, *RecordedEvidence, error) {
+	command, evidence := recordEvidenceCommand(runID, record)
+	control, err := r.commit(ctx, runID, expectedVersion, command)
+	if err != nil {
+		return nil, nil, err
+	}
+	return control, evidence, nil
+}
+
+// recordEvidenceCommand is C17's command, shared by RecordEvidence and
+// DeliverEvent. The evidence it returns is complete once the command commits.
+func recordEvidenceCommand(runID string, record EvidenceRecord) (controlCommand, *RecordedEvidence) {
 	record.Detail, record.Items = slices.Clone(record.Detail), slices.Clone(record.Items)
 	evidence := &RecordedEvidence{ID: uuid.NewString(), RunID: runID, EvidenceRecord: record}
-	control, err := r.commit(ctx, runID, expectedVersion, controlCommand{
+	return controlCommand{
 		name:          "RecordEvidence",
 		event:         eventEvidenceRecorded,
 		keepsPosition: true,
@@ -137,11 +148,7 @@ func (r *RunControlRepository) RecordEvidence(ctx context.Context, runID string,
 			evidence.RecordedVersion = next.Version
 			return insertEvidence(ctx, tx, evidence)
 		},
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	return control, evidence, nil
+	}, evidence
 }
 
 // validEvidence applies proposal §3.1 to a record made in the given phase and

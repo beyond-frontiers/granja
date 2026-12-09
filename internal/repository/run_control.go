@@ -16,7 +16,7 @@ import (
 var (
 	ErrRunNotFound         = errors.New("run not found")
 	ErrVersionConflict     = errors.New("run version differs from the expected version")
-	ErrRunDeadlinePassed   = errors.New("run deadline has passed; only a stop or a spend settlement is accepted")
+	ErrRunDeadlinePassed   = errors.New("run deadline has passed; only a stop, a spend settlement or the dispatch shutdown of its work is accepted")
 	ErrInvalidBaseCommit   = errors.New("base commit is not a full Git object ID")
 	ErrBaseCommitMismatch  = errors.New("base commit differs from the request's expected base commit")
 	ErrStopMessageRequired = errors.New("stop requires a message")
@@ -30,7 +30,11 @@ var (
 // Allowances), its deadline stop (ExpireRun) and its spend ledger: Call is the
 // only way to run a paid provider request (reserve, invoke, settle),
 // SettleKnown and SettleUnknown settle a reservation, Usage reads the ledger and
-// RecordUsageSettlement records the usage evidence derived from it.
+// RecordUsageSettlement records the usage evidence derived from it. It also owns
+// dispatch (run_dispatch.go): claims on invocations, their lease and takeover,
+// the effect intents a dispatcher records before each connector call, and the
+// stop of a run's dispatch inside every run stop. DeliverEvent (run_events.go)
+// is the deduplicating entry for relayed and dispatcher events (C5, C6, C17).
 type RunControlRepository struct {
 	db  *sql.DB
 	now func() time.Time
@@ -131,11 +135,13 @@ func (r *RunControlRepository) Stop(ctx context.Context, runID string, expectedV
 	})
 }
 
-// applyRunStop sets a stop's position and record on next and revokes every active
-// or reported attempt of the run. Stop, ExpireRun and the stops inside another
-// command (the C6/C8 attempt limit, an exhausted invocation allowance, a hard
-// spend denial, an unknown or over-reserved settlement) share it; the caller
-// moves the task the stop names.
+// applyRunStop sets a stop's position and record on next, stops the run's
+// dispatch (stopDispatch: its claim revoked, its intended starts cancelled, an
+// abort for a process that may run) and revokes every active or reported attempt
+// of the run. Stop, ExpireRun and the stops inside another command (the C6/C8
+// attempt limit, an exhausted invocation allowance, a hard spend denial, an
+// unknown or over-reserved settlement, an unknown effect or a refused abort)
+// share it; the caller moves the task the stop names.
 func applyRunStop(ctx context.Context, tx *sql.Tx, current RunControl, next *RunControl, stop RunStopRequest) error {
 	if strings.TrimSpace(stop.Message) == "" {
 		return ErrStopMessageRequired
@@ -149,6 +155,9 @@ func applyRunStop(ctx context.Context, tx *sql.Tx, current RunControl, next *Run
 	if stop.Code == implementation.StopRequirementsIncomplete {
 		next.SpecStatus = implementation.SpecStatusBlocked
 	}
+	if err := stopDispatch(ctx, tx, current.RunID, next.Version); err != nil {
+		return err
+	}
 	return revokeAttempts(ctx, tx, current.RunID, next.Version)
 }
 
@@ -160,9 +169,13 @@ type controlCommand struct {
 	// one is set. event is then a record label.
 	keepsPosition bool
 	phase         implementation.RunPhase
-	afterDeadline bool     // Stop, ExpireRun and spend settlements run past the deadline (TASK-005 D12, TASK-006 D5).
-	anyVersion    bool     // reserve and settlements take no caller version: they decide from rows in the transaction (TASK-006 D5).
+	afterDeadline bool     // Stop, ExpireRun, spend settlements and the claim commands but Claim run past the deadline (TASK-005 D12, TASK-006 D5, TASK-007 D9).
+	anyVersion    bool     // reserve, settlements and the claim commands take no caller version: they decide from rows in the transaction (TASK-006 D5, TASK-007 D9).
 	evidenceIDs   []string // Evidence the command records or accepts, named in the transition record.
+	// identity, set only by DeliverEvent, makes the command a deduplicated event
+	// (run_events.go): a stored identity is answered before the guards, a new one
+	// is recorded after apply.
+	identity *eventIdentity
 	// outcome, when set, is filled in by apply with what only the transaction knows.
 	outcome *commandOutcome
 	// apply checks the command's own guards, sets its effects on next, which
@@ -174,8 +187,9 @@ type controlCommand struct {
 // commandOutcome is what the transition record names beyond the position: the task
 // and attempt the command acted on and, for a stop inside the command (the C6/C8
 // attempt limit, an exhausted invocation allowance, a hard spend denial, an
-// unknown or over-reserved settlement), the run event (exhaust_budget or block)
-// that replaces the command's event.
+// unknown or over-reserved settlement, an indeterminate effect outcome or a
+// refused abort), the run event (exhaust_budget or block) that replaces the
+// command's event.
 type commandOutcome struct {
 	taskID, attemptID string
 	event             implementation.RunEvent
@@ -227,6 +241,15 @@ func (r *RunControlRepository) commit(ctx context.Context, runID string, expecte
 	if err != nil {
 		return nil, err
 	}
+	if command.identity != nil {
+		replayed, err := lookUpEvent(ctx, tx, *current, command.identity)
+		if err != nil {
+			return nil, err
+		}
+		if replayed {
+			return current, nil
+		}
+	}
 	if command.anyVersion {
 		expectedVersion = current.Version
 	}
@@ -247,7 +270,14 @@ func (r *RunControlRepository) commit(ctx context.Context, runID string, expecte
 	next.Version++
 	next.Position = position
 	if command.apply != nil {
-		if err := command.apply(ctx, tx, *current, &next); err != nil {
+		if err := command.apply(withCommitTime(ctx, now), tx, *current, &next); err != nil {
+			return nil, err
+		}
+	}
+	// After apply and before the control row, as the stop path writes: a C6 that
+	// stops the run still records its event.
+	if command.identity != nil {
+		if err := recordEvent(ctx, tx, runID, next.Version, command.identity); err != nil {
 			return nil, err
 		}
 	}

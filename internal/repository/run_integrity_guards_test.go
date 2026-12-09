@@ -545,7 +545,7 @@ func TestIntegrityGuardsMigrationUpgrade(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pre-011.db")
 	db := admissionDB(t, path, false)
 	for _, file := range migrationFiles(t) {
-		if filepath.Base(file) >= "011" {
+		if filepath.Base(file) >= "011" && !dispatchMigrations[filepath.Base(file)] {
 			continue
 		}
 		content, err := os.ReadFile(file)

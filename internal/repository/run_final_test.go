@@ -1252,11 +1252,12 @@ func TestRunFinalSucceedReadsFactsInsideTransaction(t *testing.T) {
 // command set; on a ready run, a worker's exit 0 / "status":"PASS" has nowhere to
 // go and every other command leaves the run running; direct SQL cannot set it.
 func TestRunFinalFalseCompletion(t *testing.T) {
-	wantMethods := []string{"AcceptFinalProof", "AcceptIntegration", "AcceptPlanning", "AcceptReview",
-		"AcceptRunIntegration", "AcceptTaskCheck", "Allowances", "BeginInvocation", "BeginTask", "Call", "CompleteTasks",
-		"ExpireRun", "FailAttempt", "Load",
-		"RecordEvidence", "RecordPreparation", "RecordPullRequest", "RecordUsageSettlement", "RejectTaskCheck", "ReportAttempt",
-		"ResolveAttemptTarget", "SettleKnown", "SettleUnknown", "Start", "Stop", "Succeed", "Usage"}
+	wantMethods := []string{"AbortInvocation", "AcceptFinalProof", "AcceptIntegration", "AcceptPlanning", "AcceptReview",
+		"AcceptRunIntegration", "AcceptTaskCheck", "Allowances", "BeginInvocation", "BeginTask", "Call", "Claim", "CompleteTasks",
+		"DeliverEvent", "EndClaim", "ExpireRun", "FailAttempt", "Load", "PendingWork", "RecordDispatch", "RecordEffectOutcome",
+		"RecordEvidence", "RecordPreparation", "RecordPullRequest", "RecordShutdown", "RecordUsageSettlement", "RejectTaskCheck",
+		"RenewClaim", "ReportAttempt", "ResolveAttemptTarget", "SettleKnown", "SettleUnknown", "Start", "Stop", "Succeed",
+		"TakeOverClaim", "TraceStarts", "Usage"}
 	var methods []string
 	repoType := reflect.TypeOf(&RunControlRepository{})
 	for i := 0; i < repoType.NumMethod(); i++ {
@@ -1277,6 +1278,12 @@ func TestRunFinalFalseCompletion(t *testing.T) {
 	_, err := f.control.ReportAttempt(ctx, run.id, run.version, report.AttemptID, report.CandidateCommit)
 	attempts = append(attempts, err)
 	_, _, err = f.control.FailAttempt(ctx, run.id, run.version, report.AttemptID, AttemptCauseProcessExit)
+	attempts = append(attempts, err)
+	_, _, err = f.control.DeliverEvent(ctx, EventRequest{RunID: run.id, InvocationID: report.AttemptID, Epoch: 1, EventID: "report-1",
+		Payload: AttemptReportEvent{AttemptID: report.AttemptID, CandidateCommit: report.CandidateCommit}})
+	attempts = append(attempts, err)
+	_, _, err = f.control.DeliverEvent(ctx, EventRequest{RunID: run.id, InvocationID: report.AttemptID, Epoch: 1,
+		EventID: "attempt_failed:" + report.AttemptID, Payload: AttemptFailureEvent{Cause: AttemptCauseProcessExit}})
 	attempts = append(attempts, err)
 	_, err = f.control.AcceptTaskCheck(ctx, run.id, run.version, "P1", "PASS")
 	attempts = append(attempts, err)

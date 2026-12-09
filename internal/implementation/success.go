@@ -107,7 +107,10 @@ type AttemptFact struct {
 // SpendOutstandingCents, SpendUnknown and SpendOverspent come from the run's
 // spend ledger: the cents reserved by calls not yet settled, whether any settled
 // call's charge is unknown, and whether any known settlement observed more than
-// its reservation. Their zero values are a clean ledger.
+// its reservation. Their zero values are a clean ledger. ActiveClaims and
+// UnresolvedEffects come from the run's dispatch rows (TASK-007 D8): its active
+// invocation claims and its intended or dispatched effects. Their zero values
+// pass.
 type SuccessFacts struct {
 	RunID         string
 	SpecStatus    SpecStatus
@@ -123,6 +126,9 @@ type SuccessFacts struct {
 	SpendOutstandingCents int64
 	SpendUnknown          bool
 	SpendOverspent        bool
+
+	ActiveClaims      int
+	UnresolvedEffects int
 }
 
 // SuccessPrerequisite names one success condition (S1–S10).
@@ -220,6 +226,12 @@ func EvaluateSuccess(facts SuccessFacts) error {
 		if attempt.State == AttemptStateActive || attempt.State == AttemptStateReported {
 			return unmet(SuccessNoWriteAuthority, "an attempt is %q", attempt.State)
 		}
+	}
+	if facts.ActiveClaims != 0 {
+		return unmet(SuccessNoWriteAuthority, "active invocation claims: %d", facts.ActiveClaims)
+	}
+	if facts.UnresolvedEffects != 0 {
+		return unmet(SuccessNoWriteAuthority, "intended or dispatched effects: %d", facts.UnresolvedEffects)
 	}
 
 	usage, found := facts.effectiveEvidence(EvidencePurposeUsageSettlement, "", "")

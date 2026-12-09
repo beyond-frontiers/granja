@@ -220,7 +220,8 @@ func boundToRunHead(evidence *RecordedEvidence, current RunControl) error {
 
 // loadSuccessFacts reads, in tx, the persisted facts of this run only that
 // EvaluateSuccess decides on: its control row, tasks, binding items, final checks,
-// attempts, spend ledger and every evidence row with its task and items.
+// attempts, spend ledger, active claims and unresolved effects, and every
+// evidence row with its task and items.
 func loadSuccessFacts(ctx context.Context, tx *sql.Tx, runID string) (implementation.SuccessFacts, error) {
 	control, _, err := loadRunControl(ctx, tx, runID)
 	if err != nil {
@@ -253,8 +254,25 @@ func loadSuccessFacts(ctx context.Context, tx *sql.Tx, runID string) (implementa
 	facts.SpendOutstandingCents = usage.ReservedCents
 	facts.SpendUnknown = usage.Accounting == implementation.UsageAccountingUnknown
 	facts.SpendOverspent = usage.BoundViolated
+	if facts.ActiveClaims, facts.UnresolvedEffects, err = runDispatchFacts(ctx, tx, runID); err != nil {
+		return facts, err
+	}
 	facts.Evidence, err = runEvidenceFacts(ctx, tx, runID)
 	return facts, err
+}
+
+// runDispatchFacts counts this run's active claims and its intended or
+// dispatched effects (S8, TASK-007 D8).
+func runDispatchFacts(ctx context.Context, tx *sql.Tx, runID string) (activeClaims, unresolvedEffects int, err error) {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM implementation_claims WHERE run_id = ? AND state = ?`,
+		runID, implementation.ClaimStateActive).Scan(&activeClaims); err != nil {
+		return 0, 0, fmt.Errorf("read active claims: %w", err)
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM implementation_effects WHERE run_id = ? AND state IN (?, ?)`,
+		runID, implementation.EffectStateIntended, implementation.EffectStateDispatched).Scan(&unresolvedEffects); err != nil {
+		return 0, 0, fmt.Errorf("read unresolved effects: %w", err)
+	}
+	return activeClaims, unresolvedEffects, nil
 }
 
 type runTaskState struct {

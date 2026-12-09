@@ -222,8 +222,13 @@ func (r *RunControlRepository) BeginTask(ctx context.Context, runID string, expe
 // scope; inside the transaction the attempt must belong to this run and still be
 // active, which only the task's current attempt is.
 func (r *RunControlRepository) ReportAttempt(ctx context.Context, runID string, expectedVersion int64, attemptID, candidateCommit string) (*RunControl, error) {
+	return r.commit(ctx, runID, expectedVersion, reportAttemptCommand(runID, attemptID, candidateCommit))
+}
+
+// reportAttemptCommand is C5's command, shared by ReportAttempt and DeliverEvent.
+func reportAttemptCommand(runID, attemptID, candidateCommit string) controlCommand {
 	outcome := &commandOutcome{attemptID: attemptID}
-	return r.commit(ctx, runID, expectedVersion, taskCommand("ReportAttempt", implementation.TaskEventImplementationReported, outcome, nil,
+	return taskCommand("ReportAttempt", implementation.TaskEventImplementationReported, outcome, nil,
 		func(ctx context.Context, tx *sql.Tx, _ RunControl, _ *RunControl) error {
 			attempt, err := loadImplementerAttempt(ctx, tx, runID, attemptID)
 			if err != nil {
@@ -251,7 +256,7 @@ func (r *RunControlRepository) ReportAttempt(ctx context.Context, runID string, 
 				return fmt.Errorf("record attempt report: %w", err)
 			}
 			return writeTaskState(ctx, tx, runID, attempt.taskID, taskState)
-		}))
+		})
 }
 
 // FailAttempt records that an active attempt failed (C6). Below the task's attempt
@@ -259,9 +264,25 @@ func (r *RunControlRepository) ReportAttempt(ctx context.Context, runID string, 
 // attempt blocks the task and stops the run budget_exhausted/budget_limit in the
 // same commit. The successor is nil at the limit.
 func (r *RunControlRepository) FailAttempt(ctx context.Context, runID string, expectedVersion int64, attemptID string, cause AttemptEndCause) (*RunControl, *RunAttempt, error) {
-	var successor *RunAttempt
+	command, failure := failAttemptCommand(runID, attemptID, cause)
+	control, err := r.commit(ctx, runID, expectedVersion, command)
+	if err != nil {
+		return nil, nil, err
+	}
+	return control, failure.successor, nil
+}
+
+// attemptFailure is what a committed C6 created: the successor attempt, nil at
+// the attempt limit.
+type attemptFailure struct {
+	successor *RunAttempt
+}
+
+// failAttemptCommand is C6's command, shared by FailAttempt and DeliverEvent.
+func failAttemptCommand(runID, attemptID string, cause AttemptEndCause) (controlCommand, *attemptFailure) {
+	failure := &attemptFailure{}
 	outcome := &commandOutcome{attemptID: attemptID}
-	control, err := r.commit(ctx, runID, expectedVersion, taskCommand("FailAttempt", implementation.TaskEventAttemptFailed, outcome, nil,
+	return taskCommand("FailAttempt", implementation.TaskEventAttemptFailed, outcome, nil,
 		func(ctx context.Context, tx *sql.Tx, current RunControl, next *RunControl) error {
 			attempt, err := loadImplementerAttempt(ctx, tx, runID, attemptID)
 			if err != nil {
@@ -288,13 +309,9 @@ func (r *RunControlRepository) FailAttempt(ctx context.Context, runID string, ex
 			if err := endAttempt(ctx, tx, attempt.id, attemptState, next.Version, string(cause)); err != nil {
 				return err
 			}
-			successor, err = continueAfterFailure(ctx, tx, current, next, outcome, attempt, taskState)
+			failure.successor, err = continueAfterFailure(ctx, tx, current, next, outcome, attempt, taskState)
 			return err
-		}))
-	if err != nil {
-		return nil, nil, err
-	}
-	return control, successor, nil
+		}), failure
 }
 
 // AcceptTaskCheck accepts a passing task check of the task's reported candidate

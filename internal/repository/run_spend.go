@@ -27,10 +27,13 @@ var (
 // PaidCall names one paid provider request of a begun invocation. CallID is
 // opaque and unique within the invocation; MaxCents is the declared maximum
 // charge in integer USD cents, which the reservation holds (TASK-006 D6).
+// ClaimEpoch is the epoch of the invocation's active claim held by the caller
+// (TASK-007 D11); it is not read for an invocation that was never claimed.
 type PaidCall struct {
 	InvocationID string
 	CallID       string
 	MaxCents     int64
+	ClaimEpoch   int64
 }
 
 // ProviderUsage is the charge a provider reported for one request. Without a
@@ -134,7 +137,10 @@ func invokeProvider(ctx context.Context, provider ProviderFunc) (result provider
 // transaction, in order: the invocation must be the run's; the same
 // (invocation, call) is never reserved twice (*ReservationExistsError, with the
 // stored state); the run must be in the invocation kind's phase; an implementer
-// attempt must be active; the invocation's own deadline must not have passed.
+// attempt must be active; once the invocation was claimed, the call must present
+// its active claim's epoch (implementation.ErrStaleClaim) and that claim's lease
+// must not have expired (ErrLeaseExpired); the invocation's own deadline must
+// not have passed.
 // Then AdmitSpend decides: a grant inserts the reservation; a soft denial
 // changes nothing; a hard denial stops the run in the same commit, naming and
 // blocking the task and attempt of an implementer invocation, and returns that
@@ -184,6 +190,9 @@ func (r *RunControlRepository) reserve(ctx context.Context, runID string, call P
 				}
 				outcome.taskID, outcome.attemptID = attempt.taskID, attempt.id
 			}
+			if err := requirePaidCallClaim(ctx, tx, runID, call, now); err != nil {
+				return err
+			}
 			if now.After(invocation.DeadlineAt) {
 				return ErrInvocationDeadlinePassed
 			}
@@ -222,6 +231,35 @@ func (r *RunControlRepository) reserve(ctx context.Context, runID string, call P
 		return control, denied
 	}
 	return control, nil
+}
+
+// requirePaidCallClaim is the paid-call fence (TASK-007 proposal §5, D11). Once
+// an invocation has a claim row, a paid call must present the epoch of the
+// invocation's active claim, and that claim's lease must not have expired: an
+// owner past its lease is presumed dead, and each call it started would become
+// an orphan that stops the run. A never-claimed
+// invocation keeps TASK-006's behaviour. Settlements are not fenced: a stale
+// call's true usage still settles once.
+func requirePaidCallClaim(ctx context.Context, tx *sql.Tx, runID string, call PaidCall, now time.Time) error {
+	var claims int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM implementation_claims WHERE run_id = ? AND invocation_id = ?`,
+		runID, call.InvocationID).Scan(&claims); err != nil {
+		return fmt.Errorf("read invocation claims: %w", err)
+	}
+	if claims == 0 {
+		return nil
+	}
+	active, err := loadActiveInvocationClaim(ctx, tx, runID, call.InvocationID)
+	if err != nil {
+		return err
+	}
+	if active == nil || active.Epoch != call.ClaimEpoch {
+		return fmt.Errorf("%w: a paid call of invocation %s presented epoch %d", implementation.ErrStaleClaim, call.InvocationID, call.ClaimEpoch)
+	}
+	if implementation.LeaseExpired(now, active.LeaseExpiresAt) {
+		return ErrLeaseExpired
+	}
+	return nil
 }
 
 // storedInvocationPhase is the one run phase a stored invocation's paid calls
