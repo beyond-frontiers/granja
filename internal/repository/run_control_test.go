@@ -34,6 +34,7 @@ var controlStopCodes = map[string][2]string{
 	"out_of_scope":             {"block", "blocked"},
 	"no_deliverable":           {"block", "blocked"},
 	"verification_failed":      {"block", "blocked"},
+	"integration_conflict":     {"block", "blocked"},
 	"budget_limit":             {"exhaust_budget", "budget_exhausted"},
 	"internal_error":           {"fail", "failed"},
 }

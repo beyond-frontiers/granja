@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 
-	"granja/internal/implementation"
 	"granja/internal/repository"
 )
 
@@ -57,15 +56,7 @@ func (d *Dispatcher) tearDown(ctx context.Context, report *Report) {
 	}
 }
 
-// agentConfirmedEnded: the invocation's abort succeeded (also on a stopped run,
-// whose start may stay frozen dispatched), or it has no abort and its start
-// failed (never started) or its claim ended process_ended (a drained relay). An
-// abort intended, dispatched, failed or unknown, or an unknown start without a
-// succeeded abort, never qualifies.
+// agentConfirmedEnded is repository.AgentConfirmedEnded, shared with workspace import and removal.
 func agentConfirmedEnded(trace repository.StartTrace) bool {
-	if trace.AbortOperationID != "" {
-		return trace.AbortState == implementation.EffectStateSucceeded
-	}
-	return trace.State == implementation.EffectStateFailed ||
-		(trace.Claim.State == implementation.ClaimStateEnded && trace.Claim.EndCause == implementation.ClaimEndProcessEnded)
+	return repository.AgentConfirmedEnded(trace)
 }

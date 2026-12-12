@@ -1253,11 +1253,12 @@ func TestRunFinalSucceedReadsFactsInsideTransaction(t *testing.T) {
 // go and every other command leaves the run running; direct SQL cannot set it.
 func TestRunFinalFalseCompletion(t *testing.T) {
 	wantMethods := []string{"AbortInvocation", "AcceptFinalProof", "AcceptIntegration", "AcceptPlanning", "AcceptReview",
-		"AcceptRunIntegration", "AcceptTaskCheck", "Allowances", "BeginInvocation", "BeginTask", "Call", "Claim", "CompleteTasks",
-		"DeliverEvent", "EndClaim", "ExpireRun", "FailAttempt", "Load", "PendingWork", "RecordDispatch", "RecordEffectOutcome",
-		"RecordEvidence", "RecordPreparation", "RecordPullRequest", "RecordShutdown", "RecordUsageSettlement", "RejectTaskCheck",
+		"AcceptRunIntegration", "AcceptTaskCheck", "AcceptedHeads", "Allowances", "BeginInvocation", "BeginTask", "BeginWorkspace",
+		"Call", "Claim", "CompleteTasks", "DeliverEvent", "EndClaim", "ExpireRun", "FailAttempt", "Load", "MarkWorkspaceReady",
+		"PendingWork", "RecordDispatch", "RecordEffectOutcome", "RecordEvidence", "RecordPreparation", "RecordPullRequest",
+		"RecordShutdown", "RecordUsageSettlement", "RecordWorkspaceImport", "RecordWorkspaceRemoval", "RejectTaskCheck",
 		"RenewClaim", "ReportAttempt", "ResolveAttemptTarget", "SettleKnown", "SettleUnknown", "Start", "Stop", "Succeed",
-		"TakeOverClaim", "TraceStarts", "Usage"}
+		"TakeOverClaim", "TraceStarts", "Usage", "Workspace", "WorkspaceFacts"}
 	var methods []string
 	repoType := reflect.TypeOf(&RunControlRepository{})
 	for i := 0; i < repoType.NumMethod(); i++ {

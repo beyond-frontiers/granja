@@ -137,8 +137,11 @@ const (
 	StopNoDeliverable           StopCode = "no_deliverable"
 	// StopVerificationFailed: final proof or review did not pass and no repair path exists.
 	StopVerificationFailed StopCode = "verification_failed"
-	StopBudgetLimit        StopCode = "budget_limit"
-	StopInternalError      StopCode = "internal_error"
+	// StopIntegrationConflict: two tasks' accepted work cannot be combined
+	// (TASK-008 D5); the stop message names their task IDs.
+	StopIntegrationConflict StopCode = "integration_conflict"
+	StopBudgetLimit         StopCode = "budget_limit"
+	StopInternalError       StopCode = "internal_error"
 )
 
 var stopCodeEvents = map[StopCode]RunEvent{
@@ -152,6 +155,7 @@ var stopCodeEvents = map[StopCode]RunEvent{
 	StopOutOfScope:              RunEventBlock,
 	StopNoDeliverable:           RunEventBlock,
 	StopVerificationFailed:      RunEventBlock,
+	StopIntegrationConflict:     RunEventBlock,
 	StopBudgetLimit:             RunEventExhaustBudget,
 	StopInternalError:           RunEventFail,
 }

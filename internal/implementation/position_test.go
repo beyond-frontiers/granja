@@ -61,7 +61,8 @@ var permittedRunPositionTransitions = map[implementation.RunPosition]map[impleme
 	runningWaitingForCI: {succeed: succeededDone, block: blockedDone, exhaustBudget: budgetExhaustedDone, fail: failedDone},
 }
 
-// Proposal §2.2 (D2), including the additive code verification_failed.
+// Proposal §2.2 (D2), including the additive codes verification_failed and
+// integration_conflict (TASK-008 D5).
 var stopCodeEvents = map[implementation.StopCode]implementation.RunEvent{
 	"requirements_incomplete":  block,
 	"invalid_plan":             block,
@@ -73,6 +74,7 @@ var stopCodeEvents = map[implementation.StopCode]implementation.RunEvent{
 	"out_of_scope":             block,
 	"no_deliverable":           block,
 	"verification_failed":      block,
+	"integration_conflict":     block,
 	"budget_limit":             exhaustBudget,
 	"internal_error":           fail,
 }
@@ -182,8 +184,8 @@ func TestRunTransitionAgreesWithNextRunState(t *testing.T) {
 }
 
 func TestRunTransitionStopCodes(t *testing.T) {
-	if len(stopCodeEvents) != 12 {
-		t.Fatalf("stop table has %d codes; want 11 contract codes plus verification_failed", len(stopCodeEvents))
+	if len(stopCodeEvents) != 13 {
+		t.Fatalf("stop table has %d codes; want 11 contract codes plus verification_failed and integration_conflict", len(stopCodeEvents))
 	}
 	for code, wantEvent := range stopCodeEvents {
 		for _, from := range stoppableRunPositions {

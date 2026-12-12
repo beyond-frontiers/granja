@@ -218,6 +218,11 @@ func references(values []string, allowed map[string]bool, where, code string) er
 
 func at(parent string, index int) string { return parent + "/" + strconv.Itoa(index) }
 
+// ProjectRelative reports whether value passes admission's project-relative
+// path rule. TASK-008 check-source pinning applies it before its stricter
+// canonical-form rule.
+func ProjectRelative(value string) bool { return projectRelative(value) }
+
 func projectRelative(value string) bool {
 	// Check both separators independent of the server OS. Actual source existence,
 	// symlink containment and execution authority must be checked in the workspace.

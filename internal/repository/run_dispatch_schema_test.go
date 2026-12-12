@@ -13,11 +13,14 @@ import (
 	"granja/internal/implementation"
 )
 
-// dispatchMigrations are TASK-007's migrations. They reference only 001–009
-// objects, so the pre-010 and pre-011 upgrade tests apply them by name to their
-// pre-migration fixture (proposal §6, D12): the current stop path then finds its
-// tables, and their triggers are already there before the upgrade.
-var dispatchMigrations = map[string]bool{"012_run_dispatch.sql": true, "013_run_events.sql": true}
+// dispatchMigrations are TASK-007's migrations and TASK-008's 014. They
+// reference only 001–009 objects and, for 014, 012's tables, which this map
+// already holds, so the pre-010 and pre-011 upgrade tests apply them by name to
+// their pre-migration fixture (TASK-007 proposal §6, D12; TASK-008 proposal §9):
+// the current stop path then finds its tables, and their triggers are already
+// there before the upgrade.
+var dispatchMigrations = map[string]bool{"012_run_dispatch.sql": true, "013_run_events.sql": true,
+	"014_run_workspaces.sql": true}
 
 // dispatchTriggers are the triggers migration 012 adds, by name, written by hand.
 var dispatchTriggers = []string{
