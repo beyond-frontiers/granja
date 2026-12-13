@@ -739,23 +739,50 @@ func (r *RunControlRepository) writeOutsideCommit(ctx context.Context, what stri
 	return nil
 }
 
-// factoryLoad is the number of distinct invocations, over every run (terminal
-// ones included), that hold an agent slot: an active claim, or an abort that has
-// not confirmed the process gone (D2, D14). An invocation with both counts once.
+// factoryLoad is the number of invocations that hold an agent slot (heldSlots).
 func factoryLoad(ctx context.Context, tx *sql.Tx) (int64, error) {
+	slots, err := heldSlots(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	return int64(len(slots)), nil
+}
+
+// heldSlot is an invocation that holds an agent slot.
+type heldSlot struct {
+	runID, invocationID string
+}
+
+// heldSlots are the distinct invocations, over every run (terminal ones
+// included), that hold an agent slot: an active claim, or an abort that has not
+// confirmed the process gone (D2, D14), ordered by run and invocation ID. An
+// invocation with both is listed once.
+func heldSlots(ctx context.Context, tx *sql.Tx) ([]heldSlot, error) {
 	args := []any{implementation.ClaimStateActive, implementation.EffectKindAbort}
 	for _, state := range slotHoldingAborts {
 		args = append(args, state)
 	}
 	holding := strings.TrimSuffix(strings.Repeat("?, ", len(slotHoldingAborts)), ", ")
-	var load int64
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (
-		SELECT run_id, invocation_id FROM implementation_claims WHERE state = ?
+	rows, err := tx.QueryContext(ctx, `SELECT run_id, invocation_id FROM implementation_claims WHERE state = ?
 		UNION
-		SELECT run_id, invocation_id FROM implementation_effects WHERE kind = ? AND state IN (`+holding+`))`, args...).Scan(&load); err != nil {
-		return 0, fmt.Errorf("read factory load: %w", err)
+		SELECT run_id, invocation_id FROM implementation_effects WHERE kind = ? AND state IN (`+holding+`)
+		ORDER BY run_id, invocation_id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read held slots: %w", err)
 	}
-	return load, nil
+	defer rows.Close()
+	var slots []heldSlot
+	for rows.Next() {
+		var slot heldSlot
+		if err := rows.Scan(&slot.runID, &slot.invocationID); err != nil {
+			return nil, fmt.Errorf("read held slots: %w", err)
+		}
+		slots = append(slots, slot)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read held slots: %w", err)
+	}
+	return slots, nil
 }
 
 func requireNoReservedCall(ctx context.Context, tx *sql.Tx, runID, invocationID string) error {

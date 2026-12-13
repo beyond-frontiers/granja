@@ -340,7 +340,14 @@ func (r *RunControlRepository) Allowances(ctx context.Context, runID string) (*R
 	if err != nil {
 		return nil, err
 	}
+	return readAllowances(ctx, tx, runID, limits)
+}
+
+// readAllowances reads a run's allowances under its stored limits inside tx;
+// Allowances and the console's RunDetail both read them through it.
+func readAllowances(ctx context.Context, tx *sql.Tx, runID string, limits implementation.ResolvedLimits) (*RunAllowances, error) {
 	allowances := &RunAllowances{RunID: runID, PlanningAttempts: Allowance{Limit: limits.MaxPlanningAttempts}}
+	var err error
 	if allowances.TaskAttempts, err = scopedAllowances(ctx, tx, limits.MaxTaskAttempts, `SELECT t.task_id, coalesce(max(a.ordinal), 0)
 		FROM implementation_tasks t LEFT JOIN implementation_attempts a
 		ON a.run_id = t.run_id AND a.task_id = t.task_id AND a.role = ?

@@ -1,0 +1,13 @@
+{
+  "command": "trace_summary",
+  "granja.trace.schema": "1",
+  "granja.trace.semconv": "semantic-conventions-genai@v0.1.0",
+  "truncated": false,
+  "root": {"gen_ai.operation.name": "invoke_agent"},
+  "calls": [
+    {"gen_ai.operation.name": "chat", "granja.call_id": "call-1", "gen_ai.request.model": "m-a", "gen_ai.usage.input_tokens": 100, "gen_ai.usage.output_tokens": 10, "granja.cost.source": "unknown", "granja.retry": false},
+    {"gen_ai.operation.name": "chat", "granja.call_id": "call-2", "gen_ai.request.model": "m-a", "gen_ai.usage.input_tokens": 200, "gen_ai.usage.output_tokens": 20, "granja.cost.source": "unknown", "granja.retry": true},
+    {"gen_ai.operation.name": "chat", "granja.call_id": "call-3", "gen_ai.request.model": "m-a", "gen_ai.usage.input_tokens": 300, "gen_ai.usage.output_tokens": 30, "granja.cost.source": "unknown"}
+  ],
+  "tools": []
+}

@@ -317,37 +317,17 @@ func FirstUnverifiedItem(proof Evidence, bindingItems []BindingItem, finalCheckI
 	return firstUnverified(proof, bindingItems, finalCheckIDs)
 }
 
-type itemTarget struct {
-	targetType ItemTargetType
-	id         string
-}
-
 // firstUnverified reports the first binding item or final check that the proof
-// does not list as verified. An item also listed with another outcome is not
-// verified. A run always has scope items, so an empty binding list is unverified.
+// does not list as verified (RequiredItemOutcomes). An item also listed with
+// another outcome is not verified. A run always has scope items, so an empty
+// binding list is unverified.
 func firstUnverified(proof Evidence, bindingItems []BindingItem, finalCheckIDs []string) (string, bool) {
 	if len(bindingItems) == 0 {
 		return "the binding items (none are known)", true
 	}
-	verified, contradicted := make(map[itemTarget]bool), make(map[itemTarget]bool)
-	for _, item := range proof.Items {
-		target := itemTarget{item.TargetType, item.TargetID}
-		if item.Outcome == ItemOutcomeVerified {
-			verified[target] = true
-		} else {
-			contradicted[target] = true
-		}
-	}
-	required := make([]itemTarget, 0, len(bindingItems)+len(finalCheckIDs))
-	for _, item := range bindingItems {
-		required = append(required, itemTarget{item.TargetType, item.TargetID})
-	}
-	for _, id := range finalCheckIDs {
-		required = append(required, itemTarget{ItemTargetCheck, id})
-	}
-	for _, target := range required {
-		if !verified[target] || contradicted[target] {
-			return fmt.Sprintf("%s %q", target.targetType, target.id), true
+	for _, item := range RequiredItemOutcomes(proof, bindingItems, finalCheckIDs) {
+		if item.Outcome != ItemOutcomeVerified {
+			return fmt.Sprintf("%s %q", item.TargetType, item.TargetID), true
 		}
 	}
 	return "", false

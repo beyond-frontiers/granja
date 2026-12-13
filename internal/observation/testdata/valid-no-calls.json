@@ -1,0 +1,9 @@
+{
+  "command": "trace_summary",
+  "granja.trace.schema": "1",
+  "granja.trace.semconv": "semantic-conventions-genai@v0.1.0",
+  "truncated": false,
+  "root": {"gen_ai.operation.name": "invoke_agent"},
+  "calls": [],
+  "tools": []
+}

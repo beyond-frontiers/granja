@@ -271,18 +271,27 @@ func storedInvocationPhase(invocation Invocation) (implementation.RunPhase, erro
 	case InvocationImplementer:
 		return implementation.RunPhaseImplementing, nil
 	case InvocationEvaluation:
-		// The gate key is GateKey's JSON array, whose first member is the purpose.
-		var gate []implementation.EvidencePurpose
-		if err := json.Unmarshal([]byte(invocation.Gate), &gate); err != nil || len(gate) == 0 {
-			return "", fmt.Errorf("stored invocation gate %q is not a gate key", invocation.Gate)
-		}
-		rule, known := evidencePurposes[gate[0]]
-		if !known {
-			return "", fmt.Errorf("stored invocation gate %q names no evidence purpose", invocation.Gate)
+		rule, err := storedGateRule(invocation.Gate)
+		if err != nil {
+			return "", err
 		}
 		return rule.phases[0], nil
 	}
 	return "", fmt.Errorf("stored invocation kind %q is not planning, implementer or evaluation", invocation.Kind)
+}
+
+// storedGateRule is the evidence purpose rule of a stored evaluation's gate
+// key, GateKey's JSON array, whose first member is the purpose.
+func storedGateRule(gate string) (evidencePurpose, error) {
+	var members []implementation.EvidencePurpose
+	if err := json.Unmarshal([]byte(gate), &members); err != nil || len(members) == 0 {
+		return evidencePurpose{}, fmt.Errorf("stored invocation gate %q is not a gate key", gate)
+	}
+	rule, known := evidencePurposes[members[0]]
+	if !known {
+		return evidencePurpose{}, fmt.Errorf("stored invocation gate %q names no evidence purpose", gate)
+	}
+	return rule, nil
 }
 
 // SettleKnown records the charge a provider reported for a reserved call,

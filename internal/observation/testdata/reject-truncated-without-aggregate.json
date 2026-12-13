@@ -1,0 +1,20 @@
+{
+  "command": "trace_summary",
+  "granja.trace.schema": "1",
+  "granja.trace.semconv": "semantic-conventions-genai@v0.1.0",
+  "truncated": true,
+  "root": {"gen_ai.operation.name": "invoke_agent", "granja.duration_ms": 95000},
+  "calls": [
+    {"gen_ai.operation.name": "chat", "granja.call_id": "call-1", "gen_ai.provider.name": "anthropic", "gen_ai.request.model": "claude-sonnet-4-5", "gen_ai.usage.input_tokens": 1200, "gen_ai.usage.output_tokens": 300, "granja.cost.usd": 0.0081, "granja.cost.source": "provider", "granja.retry": false, "granja.duration_ms": 4100},
+    {"gen_ai.operation.name": "chat", "granja.call_id": "call-2", "gen_ai.provider.name": "anthropic", "gen_ai.request.model": "claude-sonnet-4-5", "gen_ai.usage.input_tokens": 1500, "gen_ai.usage.output_tokens": 250, "granja.cost.source": "unknown", "granja.retry": false, "error.type": "overloaded"},
+    {"gen_ai.operation.name": "chat", "granja.call_id": "call-3", "gen_ai.provider.name": "anthropic", "gen_ai.request.model": "claude-sonnet-4-5", "gen_ai.usage.input_tokens": 900, "gen_ai.usage.output_tokens": 100, "granja.cost.usd": 0.0042, "granja.cost.source": "catalog", "granja.retry": true},
+    {"gen_ai.operation.name": "chat", "granja.call_id": "call-4", "gen_ai.provider.name": "openai", "gen_ai.request.model": "gpt-5-mini", "gen_ai.usage.input_tokens": 400, "gen_ai.usage.output_tokens": 50, "granja.cost.usd": 0.0003, "granja.cost.source": "unknown", "granja.retry": false}
+  ],
+  "tools": [
+    {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "read", "gen_ai.tool.call.id": "toolu-1", "granja.tool.outcome": "success", "granja.duration_ms": 12},
+    {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "read", "gen_ai.tool.call.id": "toolu-2", "granja.tool.outcome": "success"},
+    {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "read", "gen_ai.tool.call.id": "toolu-3", "granja.tool.outcome": "success"},
+    {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "bash", "gen_ai.tool.call.id": "toolu-4", "granja.tool.outcome": "error"},
+    {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "bash", "gen_ai.tool.call.id": "toolu-5"}
+  ]
+}

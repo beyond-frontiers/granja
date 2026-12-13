@@ -1,0 +1,139 @@
+{
+  "accepted": [
+    {
+      "file": "valid-two-models.json",
+      "proves": "two models, known tokens, two tool names with one outcome missing, every call record marked and one retry",
+      "figures": {
+        "models": ["claude-sonnet-4-5", "gpt-5-mini"],
+        "calls": 4,
+        "input_tokens": 4000,
+        "output_tokens": 700,
+        "retries": 1,
+        "tools": {
+          "read": {"calls": 3, "by_outcome": {"success": 3}, "not_recorded": 0},
+          "bash": {"calls": 2, "by_outcome": {"error": 1}, "not_recorded": 1}
+        }
+      }
+    },
+    {
+      "file": "retries-unmarked.json",
+      "proves": "no call record carries granja.retry: retries not recorded (null), never 0",
+      "figures": {
+        "models": ["m-a"],
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 30,
+        "retries": null,
+        "tools": {
+          "read": {"calls": 1, "by_outcome": {}, "not_recorded": 1}
+        }
+      }
+    },
+    {
+      "file": "retries-partly-marked.json",
+      "proves": "every call record but one carries granja.retry (one true): retries not recorded (null)",
+      "figures": {
+        "models": ["m-a"],
+        "calls": 3,
+        "input_tokens": 600,
+        "output_tokens": 60,
+        "retries": null,
+        "tools": {}
+      }
+    },
+    {
+      "file": "truncated-m-a-m-b.json",
+      "proves": "a truncated summary's figures add its aggregates to its kept records",
+      "figures": {
+        "models": ["m-a", "m-b"],
+        "calls": 5,
+        "input_tokens": 900,
+        "output_tokens": 90,
+        "retries": 2,
+        "tools": {
+          "read": {"calls": 3, "by_outcome": {"success": 3}, "not_recorded": 0},
+          "edit": {"calls": 1, "by_outcome": {}, "not_recorded": 1}
+        }
+      }
+    },
+    {
+      "file": "truncated-retries-unrecorded.json",
+      "proves": "a call aggregate without its retry count: retries not recorded (null)",
+      "figures": {
+        "models": ["m-a", "m-b"],
+        "calls": 5,
+        "input_tokens": 900,
+        "output_tokens": 90,
+        "retries": null,
+        "tools": {
+          "read": {"calls": 3, "by_outcome": {"success": 3}, "not_recorded": 0},
+          "edit": {"calls": 1, "by_outcome": {}, "not_recorded": 1}
+        }
+      }
+    },
+    {
+      "file": "valid-pi-names.json",
+      "proves": "names and IDs Pi emits are accepted: error.type provider_error, snake_case provider and tool names, toolu_ and name_time_n tool-call IDs, model names with . / : @",
+      "figures": {
+        "models": ["anthropic/claude-sonnet-4.5", "claude-sonnet-4-5@20250929", "us.anthropic.claude-sonnet-4-5-20250929-v1:0"],
+        "calls": 4,
+        "input_tokens": 1600,
+        "output_tokens": 130,
+        "retries": 1,
+        "tools": {
+          "agent_job_start": {"calls": 1, "by_outcome": {}, "not_recorded": 1},
+          "read_file": {"calls": 1, "by_outcome": {}, "not_recorded": 1}
+        }
+      }
+    },
+    {
+      "file": "valid-no-calls.json",
+      "proves": "zero call records: no models, 0 calls and tokens, and retries 0 (recorded: no call record lacks its marker)",
+      "figures": {
+        "models": [],
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "retries": 0,
+        "tools": {}
+      }
+    }
+  ],
+  "rejected": [
+    {"file": "reject-unknown-schema-version.json", "reason": "unknown_schema", "proves": "granja.trace.schema \"2\" is not a known version"},
+    {"file": "reject-unknown-schema-extra-field.json", "reason": "unknown_schema", "proves": "a newer worker's record with a new field reads unknown_schema, not malformed"},
+    {"file": "reject-unknown-schema-identity-field.json", "reason": "unknown_schema", "proves": "the schema rule comes before the identity-field rule"},
+    {"file": "reject-schema-missing.json", "reason": "unknown_schema", "proves": "granja.trace.schema absent"},
+    {"file": "reject-schema-not-string.json", "reason": "unknown_schema", "proves": "granja.trace.schema is a number"},
+    {"file": "reject-schema-only.json", "reason": "malformed", "proves": "a known schema with every other required field missing"},
+    {"file": "reject-not-json.json", "reason": "malformed", "proves": "bytes that are not JSON"},
+    {"file": "reject-top-level-array.json", "reason": "malformed", "proves": "a JSON value that is not one object"},
+    {"file": "reject-duplicate-key.json", "reason": "malformed", "proves": "a repeated key inside a call record"},
+    {"file": "reject-duplicate-schema-key.json", "reason": "malformed", "proves": "a repeated key is decided before the schema rule"},
+    {"file": "reject-unknown-field.json", "reason": "malformed", "proves": "a field the schema does not define"},
+    {"file": "reject-identity-granja.run_id.json", "reason": "malformed", "proves": "identity field granja.run_id sent by the worker"},
+    {"file": "reject-identity-granja.task_id.json", "reason": "malformed", "proves": "identity field granja.task_id sent by the worker"},
+    {"file": "reject-identity-granja.attempt_id.json", "reason": "malformed", "proves": "identity field granja.attempt_id sent by the worker"},
+    {"file": "reject-identity-granja.invocation_id.json", "reason": "malformed", "proves": "identity field granja.invocation_id sent by the worker"},
+    {"file": "reject-identity-granja.role.json", "reason": "malformed", "proves": "identity field granja.role sent by the worker"},
+    {"file": "reject-identity-granja.profile_id.json", "reason": "malformed", "proves": "identity field granja.profile_id sent by the worker"},
+    {"file": "reject-identity-granja.profile_revision.json", "reason": "malformed", "proves": "identity field granja.profile_revision sent by the worker"},
+    {"file": "reject-identity-granja.claim_epoch.json", "reason": "malformed", "proves": "identity field granja.claim_epoch sent by the worker"},
+    {"file": "reject-identity-in-call-record.json", "reason": "malformed", "proves": "an identity field inside a call record"},
+    {"file": "reject-wrong-command.json", "reason": "malformed", "proves": "command other than trace_summary"},
+    {"file": "reject-number-for-string.json", "reason": "malformed", "proves": "a number where a string is required"},
+    {"file": "reject-outcome-not-enumerated.json", "reason": "malformed", "proves": "a tool outcome outside success | error"},
+    {"file": "reject-call-id-pattern.json", "reason": "malformed", "proves": "a granja.call_id failing the ID pattern"},
+    {"file": "reject-repeated-call-id.json", "reason": "malformed", "proves": "two call records with one granja.call_id"},
+    {"file": "reject-provider-cost-without-amount.json", "reason": "malformed", "proves": "granja.cost.source catalog without granja.cost.usd"},
+    {"file": "reject-truncated-without-aggregate.json", "reason": "malformed", "proves": "truncated: true without an aggregate"},
+    {"file": "reject-aggregate-without-truncated.json", "reason": "malformed", "proves": "aggregates with truncated: false"},
+    {"file": "reject-aggregate-retries-above-count.json", "reason": "malformed", "proves": "a call aggregate with more retries than its count"},
+    {"file": "reject-aggregate-zero-count.json", "reason": "malformed", "proves": "a call aggregate folding no call record"},
+    {"file": "reject-free-text-error-type.json", "reason": "free_text", "proves": "a provider error message copied into error.type"},
+    {"file": "reject-free-text-model.json", "reason": "free_text", "proves": "a call record model name that is free text"},
+    {"file": "reject-free-text-aggregate-model.json", "reason": "free_text", "proves": "a free-text model name inside the call aggregate"},
+    {"file": "reject-free-text-tool-name.json", "reason": "free_text", "proves": "a free-text tool name inside the tool aggregate"},
+    {"file": "reject-free-text-and-malformed.json", "reason": "malformed", "proves": "a payload breaking a shape rule and the name rule reports malformed"}
+  ]
+}
