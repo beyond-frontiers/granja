@@ -1,0 +1,64 @@
+{
+  "protocol": 1,
+  "max_line_bytes": 1048576,
+  "envelope": ["v", "type"],
+  "kinds": ["string", "integer", "boolean", "string_list", "string_map", "json_object"],
+  "notation": "fields maps a name to a kind, to a list of allowed strings, or to nested fields; a trailing ? marks an optional field",
+  "messages": {
+    "start": {
+      "from": "go",
+      "fields": {
+        "operation_id": "string",
+        "invocation_id": "string",
+        "run_id": "string",
+        "manifest_b64": "string",
+        "manifest_sha256": "string"
+      }
+    },
+    "grant": { "from": "go", "fields": { "ref": "integer", "call_id": "string" } },
+    "deny": {
+      "from": "go",
+      "fields": {
+        "ref": "integer",
+        "code": ["budget", "unpriced_model", "stale_claim", "lease", "deadline", "terminal", "internal"]
+      }
+    },
+    "abort": { "from": "go", "fields": {} },
+    "close": { "from": "go", "fields": {} },
+    "ready": {
+      "from": "worker",
+      "fields": { "protocol": "integer", "node": "string", "package_versions": "string_map", "env_keys": "string_list" }
+    },
+    "attached": {
+      "from": "worker",
+      "fields": { "root_id": "string", "submission_id": "string", "created": "boolean", "submissions_total": "integer" }
+    },
+    "reserve": { "from": "worker", "fields": { "ref": "integer", "provider": "string", "model_id": "string" } },
+    "settle": {
+      "from": "worker",
+      "fields": {
+        "ref": "integer",
+        "call_id": "string",
+        "outcome": ["completed", "failed", "aborted"],
+        "usage?": {
+          "input": "integer",
+          "output": "integer",
+          "cache_read": "integer",
+          "cache_write": "integer",
+          "cost_usd_micros?": "integer",
+          "cost_from_provider": "boolean"
+        }
+      }
+    },
+    "phase": {
+      "from": "worker",
+      "fields": { "state": ["answered", "unanswered", "idle"], "after_run_pending": "integer", "reason?": "string" }
+    },
+    "agent_message": { "from": "worker", "fields": { "event_id": "string", "payload": "json_object" } },
+    "aborted": { "from": "worker", "fields": {} },
+    "fatal": {
+      "from": "worker",
+      "fields": { "code": ["storage_open_failed", "manifest_mismatch", "version_mismatch", "internal"] }
+    }
+  }
+}
