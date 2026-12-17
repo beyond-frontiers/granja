@@ -565,8 +565,10 @@ func TestWorkspaceRecordOldDatabaseUpgrade(t *testing.T) {
 		}
 	}
 	sort.Strings(added)
-	if !reflect.DeepEqual(added, workspaceTriggers) {
-		t.Fatalf("triggers added by migration 014:\n got %v\nwant %v", added, workspaceTriggers)
+	want := append(append([]string{}, workspaceTriggers...), traceSummaryTriggers...)
+	sort.Strings(want)
+	if !reflect.DeepEqual(added, want) {
+		t.Fatalf("triggers added by migrations 014 and 015:\n got %v\nwant %v", added, want)
 	}
 
 	running.beginWorkspace(t, x.ID, nil, workspaceInput)

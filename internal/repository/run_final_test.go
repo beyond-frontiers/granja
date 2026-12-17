@@ -1256,7 +1256,7 @@ func TestRunFinalFalseCompletion(t *testing.T) {
 		"AcceptRunIntegration", "AcceptTaskCheck", "AcceptedHeads", "Allowances", "BeginInvocation", "BeginTask", "BeginWorkspace",
 		"Call", "Claim", "CompleteTasks", "DeliverEvent", "EndClaim", "ExpireRun", "FailAttempt", "Load", "MarkWorkspaceReady",
 		"PendingWork", "RecordDispatch", "RecordEffectOutcome", "RecordEvidence", "RecordPreparation", "RecordPullRequest",
-		"RecordShutdown", "RecordUsageSettlement", "RecordWorkspaceImport", "RecordWorkspaceRemoval", "RejectTaskCheck",
+		"RecordShutdown", "RecordTraceSummary", "RecordUsageSettlement", "RecordWorkspaceImport", "RecordWorkspaceRemoval", "RejectTaskCheck",
 		"RenewClaim", "ReportAttempt", "ResolveAttemptTarget", "SettleKnown", "SettleUnknown", "Start", "Stop", "Succeed",
 		"TakeOverClaim", "TraceStarts", "Usage", "Workspace", "WorkspaceFacts"}
 	var methods []string

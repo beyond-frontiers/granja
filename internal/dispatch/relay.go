@@ -24,7 +24,7 @@ import (
 //   - a claim gets at most RelayBatch messages per tick;
 //   - a message DeliverEvent rejects counts as handled; any other delivery error
 //     keeps the message for the next tick and ends this claim's relay for this
-//     tick; a message that is not a C5 or C17 is passed over, never delivered;
+//     tick; advisory trace messages never block delivery of the next message;
 //   - io.EOF with every message read committed or rejected drains the relay.
 func (d *Dispatcher) relay(ctx context.Context, report *Report) {
 	if len(d.claims) == 0 {
@@ -95,10 +95,15 @@ func (d *Dispatcher) next(ctx context.Context, own *ownClaim, report *Report) (m
 	return connector.AgentMessage{}, true
 }
 
+const traceSummaryCommand = "trace_summary"
+
 // deliver commits or rejects one message; false means a failed delivery.
 func (d *Dispatcher) deliver(ctx context.Context, own *ownClaim, message connector.AgentMessage, report *Report) bool {
 	payload, ok := decodeAgentEvent(message.Payload)
 	if !ok {
+		if ingest := d.options.TraceIngest; ingest != nil && isTraceSummary(message.Payload) {
+			report.Traces.record(ingest.IngestTraceSummary(ctx, own.fence, message.Payload))
+		}
 		return true
 	}
 	_, _, err := d.repo.DeliverEvent(ctx, repository.EventRequest{RunID: own.fence.RunID, InvocationID: own.fence.InvocationID,
@@ -115,8 +120,31 @@ func (d *Dispatcher) deliver(ctx context.Context, own *ownClaim, message connect
 	return false
 }
 
-// agentEvent is the payload of an agent message as 007 decodes it, until
-// TASK-009's bridge defines the agent protocol:
+func (counts *TraceCounts) record(outcome repository.TraceWriteOutcome, rejected bool, err error) {
+	switch {
+	case err != nil:
+		counts.Errors++
+	case outcome == repository.TraceReplay:
+		counts.Replayed++
+	case outcome == repository.TraceConflict:
+		counts.Conflicts++
+	case rejected:
+		counts.Rejected++
+	default:
+		counts.Accepted++
+	}
+}
+
+// Read only the command: even a malformed trace with an ill-typed report or
+// evidence field must reach ingest for rejection.
+func isTraceSummary(payload json.RawMessage) bool {
+	var header struct {
+		Command string `json:"command"`
+	}
+	return json.Unmarshal(payload, &header) == nil && header.Command == traceSummaryCommand
+}
+
+// agentEvent is the control payload of an agent message:
 // {"command":"report_attempt","report":{"attempt_id":…,"candidate_commit":…}}
 // for a C5 and {"command":"record_evidence","evidence":{…EvidenceRecord…}} for
 // a C17. An agent never sends a C6: the dispatcher alone derives one.

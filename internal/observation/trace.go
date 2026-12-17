@@ -1,7 +1,7 @@
 // Package observation holds the pure definition of what Granja observes about AI
 // use: the worker-reported trace summary of one invocation, its validator and the
-// only function that derives its figures. Nothing here reads files, the network
-// or a database, and no control path reads its output (ADR docs/adrs/architecture.md).
+// only function that derives its figures. TraceIngest passes decisions to the
+// repository; no control path reads them (ADR docs/adrs/architecture.md).
 package observation
 
 import (

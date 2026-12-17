@@ -46,7 +46,13 @@ type Launch struct {
 	Network      connector.NetworkPolicy
 }
 
-// Options are the dispatcher's timing and batch settings. TASK-015 sets them so
+// TraceIngest records advisory messages under the relaying claim. Rejected
+// distinguishes a newly stored rejection from a newly accepted summary.
+type TraceIngest interface {
+	IngestTraceSummary(context.Context, repository.ClaimFence, []byte) (outcome repository.TraceWriteOutcome, rejected bool, err error)
+}
+
+// Options are the dispatcher's timing, batch and relay settings. TASK-015 sets them so
 // that Lease exceeds the worst-case tick: own claims × (RelayBatch ×
 // RelayPollTimeout + the time to deliver one batch), plus the tick's connector
 // and launch-source calls, each bounded by CallTimeout (proposal §2 "Lease").
@@ -57,12 +63,19 @@ type Options struct {
 	RelayBatch       int           // messages relayed per claim per tick
 	TeardownBatch    int           // Teardown calls per tick
 	Now              func() time.Time
+	TraceIngest      TraceIngest // nil passes over trace messages within the same batch limit
 }
 
-// Report is what one tick could not do. Nothing in it stops the tick: every
+// TraceCounts counts each ingested message once, never as a delivery failure.
+type TraceCounts struct {
+	Accepted, Rejected, Replayed, Conflicts, Errors int
+}
+
+// Report records trace counts and what one tick could not do. Nothing in it stops the tick: every
 // failed command or connector call means "no observation this time", and the
 // next tick repeats the same operation IDs.
 type Report struct {
+	Traces TraceCounts
 	// Errors are the commands, reads and connector or launch-source calls that
 	// failed or were refused.
 	Errors []error
