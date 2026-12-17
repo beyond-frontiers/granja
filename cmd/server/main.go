@@ -53,12 +53,31 @@ func main() {
 		logger.Warn("docker is not reachable, live container logs will be unavailable", "error", err)
 	}
 
-	router := api.NewRouter(logger, api.Handlers{
+	runs, err := repository.NewRunControlRepository(db, time.Now)
+	if err != nil {
+		logger.Error("init run control", "error", err)
+		os.Exit(1)
+	}
+	credentials, err := repository.NewCredentialRepository(db, time.Now)
+	if err != nil {
+		logger.Error("init credentials", "error", err)
+		os.Exit(1)
+	}
+	console, err := repository.NewRunConsole(db)
+	if err != nil {
+		logger.Error("init run console", "error", err)
+		os.Exit(1)
+	}
+	router, err := api.NewRouter(logger, api.Handlers{
 		Project: handler.NewProjectHandler(projectSvc),
 		Epic:    handler.NewEpicHandler(epicSvc, taskSvc),
 		Task:    handler.NewTaskHandler(taskSvc),
 		Worker:  handler.NewWorkerHandler(workerRepo, taskRepo, dockerSvc),
-	})
+	}, api.RunRepositories{Runs: runs, Credentials: credentials, Console: console}, time.Now)
+	if err != nil {
+		logger.Error("init routes", "error", err)
+		os.Exit(1)
+	}
 
 	server := &http.Server{
 		Addr:              cfg.Addr,

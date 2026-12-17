@@ -1,14 +1,19 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 
 	"granja/internal/api/handler"
 	"granja/internal/api/middleware"
+	"granja/internal/authority"
+	"granja/internal/repository"
 )
 
 type Handlers struct {
@@ -18,7 +23,23 @@ type Handlers struct {
 	Worker  *handler.WorkerHandler
 }
 
-func NewRouter(logger *slog.Logger, h Handlers) http.Handler {
+type RunRepositories struct {
+	Runs        *repository.RunControlRepository
+	Credentials *repository.CredentialRepository
+	Console     *repository.RunConsole
+}
+
+func NewRouter(logger *slog.Logger, h Handlers, stores RunRepositories, clock func() time.Time) (http.Handler, error) {
+	if stores.Console == nil || clock == nil {
+		return nil, errors.New("operator routes require a console and clock")
+	}
+	observe, err := middleware.RequireCredential(stores.Credentials, authority.ObserveFactory, func(context.Context, *http.Request, authority.Principal) (authority.Target, error) {
+		return authority.Target{}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	operator := handler.NewOperatorHandler(stores.Console, clock)
 	r := chi.NewRouter()
 	r.Use(chimiddleware.Recoverer)
 	r.Use(middleware.Logging(logger))
@@ -32,6 +53,13 @@ func NewRouter(logger *slog.Logger, h Handlers) http.Handler {
 	})
 
 	r.Route("/api", func(api chi.Router) {
+		api.Group(func(read chi.Router) {
+			read.Use(observe)
+			read.Get("/operator/v1/runs", operator.Runs)
+			read.Get("/operator/v1/runs/{id}", operator.RunDetail)
+			read.Get("/operator/v1/factory", operator.Factory)
+		})
+
 		api.Get("/projects", h.Project.List)
 		api.Post("/projects", h.Project.Create)
 
@@ -48,5 +76,5 @@ func NewRouter(logger *slog.Logger, h Handlers) http.Handler {
 		api.Get("/workers/{id}/logs", h.Worker.Logs)
 	})
 
-	return r
+	return r, nil
 }
