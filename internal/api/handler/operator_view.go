@@ -2,6 +2,7 @@ package handler
 
 import (
 	"granja/internal/implementation"
+	"granja/internal/observation"
 	"granja/internal/repository"
 )
 
@@ -97,7 +98,25 @@ func invocation(i repository.ConsoleInvocation) object {
 			return object{"epoch": c.Epoch, "state": c.State, "end_cause": c.EndCause}
 		}),
 		"effects": rows(i.Effects, func(e repository.ConsoleEffect) object { return effect(&e) }),
+		"trace":   object{"status": i.Trace.Status, "reason": optional(i.Trace.Reason)},
 	}
+}
+
+func optional(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+// invocationFigures projects TS1's figures. Retries is null when not recorded.
+func invocationFigures(f observation.Figures) object {
+	tools := object{}
+	for name, tool := range f.Tools {
+		tools[name] = object{"calls": tool.Calls, "by_outcome": tool.ByOutcome, "not_recorded": tool.NotRecorded}
+	}
+	return object{"models": f.Models, "calls": f.Calls, "input_tokens": f.InputTokens, "output_tokens": f.OutputTokens,
+		"retries": f.Retries, "tools": tools}
 }
 
 func effect(e *repository.ConsoleEffect) object {

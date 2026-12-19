@@ -86,3 +86,28 @@ func loadTraceSummary(ctx context.Context, tx *sql.Tx, runID, invocationID strin
 	row.ReceivedAt, err = parseTime(received)
 	return row, err
 }
+
+// loadTraceSummaryStatuses reads, within the caller's snapshot, the status and
+// reason of each of a run's summary rows by invocation. An invocation without a
+// row is absent from the map.
+func loadTraceSummaryStatuses(ctx context.Context, tx *sql.Tx, runID string) (map[string]TraceSummaryRecord, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT invocation_id, status, COALESCE(reason, '')
+		FROM implementation_trace_summaries WHERE run_id = ?`, runID)
+	if err != nil {
+		return nil, fmt.Errorf("read trace summary statuses: %w", err)
+	}
+	defer rows.Close()
+	statuses := make(map[string]TraceSummaryRecord)
+	for rows.Next() {
+		var invocationID string
+		var record TraceSummaryRecord
+		if err := rows.Scan(&invocationID, &record.Status, &record.Reason); err != nil {
+			return nil, fmt.Errorf("read trace summary statuses: %w", err)
+		}
+		statuses[invocationID] = record
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read trace summary statuses: %w", err)
+	}
+	return statuses, nil
+}

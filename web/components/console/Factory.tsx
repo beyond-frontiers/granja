@@ -1,6 +1,8 @@
+import type { ReactNode } from "react";
+
 type Invocation = { run_id: string; invocation_id: string };
 
-type Effect = {
+export type Effect = {
   operation_id: string;
   invocation_id: string;
   kind: string;
@@ -59,14 +61,14 @@ export type FactoryView = {
   };
 };
 
-const panel = "space-y-3 rounded-lg border border-app-border bg-app-panel p-4 text-sm [overflow-wrap:anywhere]";
-const heading = "text-lg font-semibold";
+export const panel = "space-y-3 rounded-lg border border-app-border bg-app-panel p-4 text-sm [overflow-wrap:anywhere]";
+export const heading = "text-lg font-semibold";
 const list = "divide-y divide-app-border [&>li]:py-3";
 
-function FactsTable({ label, columns, rows }: {
+export function FactsTable({ label, columns, rows }: {
   label: string;
   columns: string[];
-  rows: { key: string; cells: string[] }[];
+  rows: { key: string; cells: ReactNode[] }[];
 }) {
   return (
     <table aria-label={label} role="table" className="w-full text-left max-md:block">
@@ -91,7 +93,7 @@ function FactsTable({ label, columns, rows }: {
   );
 }
 
-function EffectFacts({ effect }: { effect: Effect }) {
+export function EffectFacts({ effect }: { effect: Effect }) {
   return (
     <div>
       <p>{effect.kind}: {effect.state} · invocation {effect.invocation_id}</p>
@@ -152,7 +154,7 @@ function Attention({ view }: { view: FactoryView }) {
   );
 }
 
-function usd(cents: number | null) {
+export function usd(cents: number | null) {
   return cents === null ? "unknown" : `US$${(cents / 100).toFixed(2)}`;
 }
 

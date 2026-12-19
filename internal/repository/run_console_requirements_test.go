@@ -307,7 +307,13 @@ const (
 
 func consoleInvocation(id, kind, gate, role string, started int64, deadline string, claims []ConsoleClaim, effects ...ConsoleEffect) ConsoleInvocation {
 	return ConsoleInvocation{ID: id, Kind: InvocationKind(kind), Gate: optionalText(gate), Role: role, StartedVersion: started,
-		StartedAt: consoleAcceptedAt, DeadlineAt: deadline, Claims: claims, Effects: effects}
+		StartedAt: consoleAcceptedAt, DeadlineAt: deadline, Claims: claims, Effects: effects, Trace: ConsoleTrace{Status: TraceNone}}
+}
+
+// awaitingTrace is an invocation with no summary whose claim is active.
+func awaitingTrace(invocation ConsoleInvocation) ConsoleInvocation {
+	invocation.Trace = ConsoleTrace{Status: TraceAwaiting}
+	return invocation
 }
 
 func consoleEffect(operationID, invocationID, kind, state string, intended int64, outcome *int64) ConsoleEffect {
@@ -359,8 +365,8 @@ func TestConsoleRunDetailInvocations(t *testing.T) {
 		consoleInvocation(final.attempt.ID, "implementer", "", "implementer", 13, implementationDeadline, nil),
 		consoleInvocation("check-1", "evaluation", gateP1X, "tester", 14, evaluationDeadline, nil),
 		consoleInvocation("proof-1", "evaluation", gateFinalProof, "tester", 23, evaluationDeadline, nil),
-		consoleInvocation("review-1", "evaluation", gateReview, "reviewer", 26, evaluationDeadline, []ConsoleClaim{consoleClaim(1, "active", "")},
-			consoleEffect(review.StartOperationID, "review-1", "start", "intended", 27, nil)),
+		awaitingTrace(consoleInvocation("review-1", "evaluation", gateReview, "reviewer", 26, evaluationDeadline, []ConsoleClaim{consoleClaim(1, "active", "")},
+			consoleEffect(review.StartOperationID, "review-1", "start", "intended", 27, nil))),
 	})
 	if got.StopCause != nil {
 		t.Fatalf("stop cause of a running run: %s", consoleJSON(got.StopCause))

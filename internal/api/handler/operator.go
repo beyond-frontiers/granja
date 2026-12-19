@@ -10,6 +10,7 @@ import (
 
 	"granja/internal/api/middleware"
 	"granja/internal/implementation"
+	"granja/internal/observation"
 	"granja/internal/repository"
 )
 
@@ -62,6 +63,37 @@ func (h *OperatorHandler) RunDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondJSON(w, http.StatusOK, runDetail(detail))
+}
+
+// Invocation returns one invocation's control facts and trace status, plus the
+// figures of its accepted summary, derived here by TS1's figures function from
+// the stored bytes. Any other trace status has no figures.
+func (h *OperatorHandler) Invocation(w http.ResponseWriter, r *http.Request) {
+	detail, err := h.console.Invocation(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "invocation"))
+	if errors.Is(err, repository.ErrRunNotFound) || errors.Is(err, repository.ErrInvocationNotFound) {
+		middleware.WriteAPIError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		middleware.WriteAPIError(w, http.StatusServiceUnavailable)
+		return
+	}
+	var figures object
+	if detail.Invocation.Trace.Status == repository.TraceAccepted {
+		summary, err := observation.DecodeTraceSummary(detail.Summary)
+		if err != nil {
+			middleware.WriteAPIError(w, http.StatusServiceUnavailable)
+			return
+		}
+		derived, err := observation.InvocationFigures(summary)
+		if err != nil {
+			middleware.WriteAPIError(w, http.StatusServiceUnavailable)
+			return
+		}
+		figures = invocationFigures(derived)
+	}
+	respondJSON(w, http.StatusOK, object{"api_version": implementation.APIVersion, "run_id": detail.RunID,
+		"invocation": invocation(detail.Invocation), "figures": figures})
 }
 
 func (h *OperatorHandler) Factory(w http.ResponseWriter, r *http.Request) {

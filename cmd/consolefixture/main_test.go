@@ -177,3 +177,72 @@ func TestConsoleFixture(t *testing.T) {
 		t.Fatal("second advance accepted or changed facts")
 	}
 }
+
+// seed holds the four invocation trace states (console plan Verification →
+// Screens): the running run's failed first attempt has an accepted summary whose
+// bytes are a TS1 shared fixture and its second attempt's claim is active with
+// no summary; the settlement run's revoked planner invocation has a rejected
+// oversized summary; the shutdown run's revoked planner invocation has none.
+func TestConsoleFixtureTraceStates(t *testing.T) {
+	t.Chdir("../..")
+	path := filepath.Join(t.TempDir(), "console.db")
+	var out bytes.Buffer
+	if err := run([]string{"seed", path}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var ids map[string]string
+	if err := json.Unmarshal(out.Bytes(), &ids); err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := os.ReadFile(traceFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := repository.OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	console, err := repository.NewRunConsole(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type state struct {
+		run         string
+		invocation  int
+		claim       string
+		trace       repository.ConsoleTrace
+		withSummary bool
+	}
+	for name, want := range map[string]state{
+		"accepted": {"running", 0, "ended", repository.ConsoleTrace{Status: repository.TraceAccepted}, true},
+		"awaiting": {"running", 1, "active", repository.ConsoleTrace{Status: repository.TraceAwaiting}, false},
+		"rejected": {"settlement", 0, "revoked", repository.ConsoleTrace{Status: repository.TraceRejected, Reason: "oversized"}, false},
+		"none":     {"shutdown", 0, "revoked", repository.ConsoleTrace{Status: repository.TraceNone}, false},
+	} {
+		detail, err := console.RunDetail(t.Context(), ids[want.run])
+		if err != nil {
+			t.Fatal(err)
+		}
+		invocation := detail.Invocations[want.invocation]
+		if len(invocation.Claims) != 1 || string(invocation.Claims[0].State) != want.claim || invocation.Trace != want.trace {
+			t.Fatalf("%s: %s invocation %+v", name, want.run, invocation)
+		}
+		read, err := console.Invocation(t.Context(), ids[want.run], invocation.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if read.Invocation.Trace != want.trace || bytes.Equal(read.Summary, fixture) != want.withSummary || (!want.withSummary && read.Summary != nil) {
+			t.Fatalf("%s: endpoint read %s with %d summary bytes", name, read.Invocation.Trace.Status, len(read.Summary))
+		}
+	}
+	for _, key := range []string{"start", "waiting"} {
+		detail, err := console.RunDetail(t.Context(), ids[key])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if trace := detail.Invocations[0].Trace; trace.Status != repository.TraceNone {
+			t.Fatalf("%s: %+v", key, trace)
+		}
+	}
+}

@@ -57,6 +57,7 @@ func NewRouter(logger *slog.Logger, h Handlers, stores RunRepositories, clock fu
 			read.Use(observe)
 			read.Get("/operator/v1/runs", operator.Runs)
 			read.Get("/operator/v1/runs/{id}", operator.RunDetail)
+			read.Get("/operator/v1/runs/{id}/invocations/{invocation}", operator.Invocation)
 			read.Get("/operator/v1/factory", operator.Factory)
 		})
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"os"
 	"time"
 
 	"granja/internal/implementation"
@@ -127,6 +128,13 @@ func retry(ctx context.Context, c *repository.RunControlRepository, s *repositor
 	}
 	s, err = c.EndClaim(ctx, firstClaim.Fence(), true)
 	if err != nil {
+		return err
+	}
+	summary, err := os.ReadFile(traceFixture)
+	if err != nil {
+		return err
+	}
+	if err := ingestTrace(ctx, c, firstClaim.Fence(), summary); err != nil {
 		return err
 	}
 	_, _, err = c.BeginInvocation(ctx, id, s.Version, repository.InvocationRequest{ID: second.ID, Kind: repository.InvocationImplementer})

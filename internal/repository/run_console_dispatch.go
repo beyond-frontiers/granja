@@ -24,6 +24,71 @@ type ConsoleInvocation struct {
 	DeadlineAt     string
 	Claims         []ConsoleClaim  // In epoch order.
 	Effects        []ConsoleEffect // The start, then the abort.
+	Trace          ConsoleTrace
+}
+
+// TraceStatus is what the console says about an invocation's worker trace
+// summary (console plan, Console read model).
+type TraceStatus string
+
+const (
+	TraceAccepted TraceStatus = "accepted"
+	TraceRejected TraceStatus = "rejected"
+	// TraceAwaiting: no summary row while a claim of the invocation is active.
+	// A worker sends its summary only when the invocation ends.
+	TraceAwaiting TraceStatus = "awaiting"
+	// TraceNone: no summary row and no active claim.
+	TraceNone TraceStatus = "none"
+)
+
+// ConsoleTrace is an invocation's trace status. Reason is the stored rejection
+// reason, empty unless rejected. Figures are never part of it: only the
+// operator API derives them, from the accepted summary's bytes.
+type ConsoleTrace struct {
+	Status TraceStatus
+	Reason string
+}
+
+// ConsoleInvocationDetail is one invocation as the invocation endpoint reads
+// it. Summary is the accepted summary's bytes exactly as stored, nil for any
+// other trace status.
+type ConsoleInvocationDetail struct {
+	RunID      string
+	Invocation ConsoleInvocation
+	Summary    []byte
+}
+
+// Invocation reads one invocation of a run in one read-only transaction. An
+// unknown run is ErrRunNotFound; an invocation the run does not have is
+// ErrInvocationNotFound.
+func (c *RunConsole) Invocation(ctx context.Context, runID, invocationID string) (*ConsoleInvocationDetail, error) {
+	tx, err := c.beginRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, _, err := loadRunControl(ctx, tx, runID); err != nil {
+		return nil, err
+	}
+	invocations, err := consoleInvocations(ctx, tx, runID)
+	if err != nil {
+		return nil, err
+	}
+	for _, invocation := range invocations {
+		if invocation.ID != invocationID {
+			continue
+		}
+		detail := &ConsoleInvocationDetail{RunID: runID, Invocation: invocation}
+		if invocation.Trace.Status == TraceAccepted {
+			stored, err := loadTraceSummary(ctx, tx, runID, invocationID)
+			if err != nil {
+				return nil, fmt.Errorf("read accepted trace summary: %w", err)
+			}
+			detail.Summary = stored.Summary
+		}
+		return detail, nil
+	}
+	return nil, ErrInvocationNotFound
 }
 
 // ConsoleClaim is one dispatch claim of an invocation. EndCause is nil while active.
@@ -66,6 +131,10 @@ func consoleInvocations(ctx context.Context, tx *sql.Tx, runID string) ([]Consol
 	if err != nil {
 		return nil, err
 	}
+	summaries, err := loadTraceSummaryStatuses(ctx, tx, runID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT invocation_id, kind, coalesce(gate, ''), started_version, started_at, deadline_at
 		FROM implementation_invocations WHERE run_id = ? ORDER BY started_version, invocation_id`, runID)
 	if err != nil {
@@ -85,6 +154,8 @@ func consoleInvocations(ctx context.Context, tx *sql.Tx, runID string) ([]Consol
 			return nil, err
 		}
 		invocation.Claims = claims[invocation.ID]
+		summary, summarized := summaries[invocation.ID]
+		invocation.Trace = invocationTrace(summary, summarized, invocation.Claims)
 		for _, effect := range effects {
 			if effect.InvocationID == invocation.ID {
 				invocation.Effects = append(invocation.Effects, effect)
@@ -96,6 +167,20 @@ func consoleInvocations(ctx context.Context, tx *sql.Tx, runID string) ([]Consol
 		return nil, fmt.Errorf("read run invocations: %w", err)
 	}
 	return invocations, nil
+}
+
+// invocationTrace decides an invocation's trace status. A summary row decides it
+// when present; without one, an active claim means the summary may still come.
+func invocationTrace(summary TraceSummaryRecord, summarized bool, claims []ConsoleClaim) ConsoleTrace {
+	if summarized {
+		return ConsoleTrace{Status: TraceStatus(summary.Status), Reason: summary.Reason}
+	}
+	for _, claim := range claims {
+		if claim.State == implementation.ClaimStateActive {
+			return ConsoleTrace{Status: TraceAwaiting}
+		}
+	}
+	return ConsoleTrace{Status: TraceNone}
 }
 
 // invocationRole is the role of a stored invocation (see ConsoleInvocation); an

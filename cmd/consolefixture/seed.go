@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"granja/internal/implementation"
+	"granja/internal/observation"
 	"granja/internal/repository"
 )
 
@@ -105,6 +108,28 @@ func seedPlanner(ctx context.Context, control *repository.RunControlRepository, 
 	}
 	call.ClaimEpoch = claim.Epoch
 	_, err = control.Call(ctx, s.RunID, call, func(context.Context) (repository.ProviderUsage, error) { return repository.ProviderUsage{}, nil })
+	if err != nil {
+		return err
+	}
+	// The stop revoked the claim; the worker's summary still arrives, over the cap.
+	summary, err := os.ReadFile(traceFixture)
+	if err != nil {
+		return err
+	}
+	return ingestTrace(ctx, control, claim.Fence(), append(bytes.Repeat([]byte(" "), observation.MaxTraceSummaryBytes), summary...))
+}
+
+// traceFixture is a TS1 shared fixture: a truncated summary whose figures need
+// its aggregates. Paths are relative to the repository root, as migrations are.
+const traceFixture = "internal/observation/testdata/truncated-m-a-m-b.json"
+
+// ingestTrace stores a worker trace summary as the relay would: trace ingest
+// decides accepted or rejected and writes through RecordTraceSummary.
+func ingestTrace(ctx context.Context, control *repository.RunControlRepository, claim repository.ClaimFence, payload []byte) error {
+	outcome, _, err := observation.TraceIngest(control.RecordTraceSummary).IngestTraceSummary(ctx, claim, payload)
+	if err == nil && outcome != repository.TraceStored {
+		err = fmt.Errorf("trace summary of %s: %s", claim.InvocationID, outcome)
+	}
 	return err
 }
 
